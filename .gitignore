@@ -1,0 +1,9 @@
+node_modules/
+.driftcheck/
+*.tgz
+.env
+.env.*
+!.env.example
+auth/
+*.storage-state.json
+.DS_Store

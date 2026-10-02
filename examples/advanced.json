@@ -1,0 +1,44 @@
+{
+  "name": "My website (advanced)",
+  "currentBase": "http://localhost:3000",
+  "referenceBase": "https://www.example.com",
+  "viewports": ["desktop", "tablet", "mobile"],
+  "pixelThreshold": 0.1,
+  "maxDiffRatio": 0.001,
+  "readySelector": "main",
+  "settleMs": 500,
+  "hideSelectors": [
+    "[id*='onetrust' i]",
+    "[class*='optanon' i]",
+    "[class*='cookie-banner' i]",
+    "nextjs-portal",
+    "[data-nextjs-toast]"
+  ],
+  "maskSelectors": ["[data-testid='live-price']"],
+  "blockHosts": [
+    "google-analytics.com",
+    "googletagmanager.com",
+    "doubleclick.net",
+    "nr-data.net"
+  ],
+  "reference": {
+    "cookies": [
+      {
+        "name": "consent",
+        "value": "accepted",
+        "domain": "www.example.com",
+        "path": "/"
+      }
+    ]
+  },
+  "pages": [
+    { "id": "home", "path": "/", "group": "Marketing" },
+    { "id": "pricing", "path": "/pricing", "group": "Marketing" },
+    {
+      "id": "renamed-page",
+      "currentPath": "/plans",
+      "referencePath": "/pricing-old",
+      "group": "Migrations"
+    }
+  ]
+}

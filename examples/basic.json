@@ -1,0 +1,12 @@
+{
+  "name": "My website",
+  "currentBase": "http://localhost:3000",
+  "referenceBase": "https://example.com",
+  "viewports": ["desktop", "mobile"],
+  "pixelThreshold": 0.1,
+  "maxDiffRatio": 0,
+  "pages": [
+    { "id": "home", "path": "/", "group": "Marketing" },
+    { "id": "pricing", "path": "/pricing", "group": "Marketing" }
+  ]
+}

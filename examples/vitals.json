@@ -1,0 +1,13 @@
+{
+  "name": "My website",
+  "currentBase": "https://preview.example.com",
+  "referenceBase": "https://www.example.com",
+  "viewports": ["mobile", "desktop"],
+  "runs": 10,
+  "throttle": "mobile",
+  "settleMs": 1000,
+  "pages": [
+    { "id": "home", "path": "/", "group": "Marketing" },
+    { "id": "pricing", "path": "/pricing", "group": "Marketing" }
+  ]
+}
