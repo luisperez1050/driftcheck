@@ -5,6 +5,12 @@ function unique(values) {
   );
 }
 
+// Text similarity is a 0–1 ratio; show it as a whole percentage.
+export function formatSimilarity(value) {
+  if (typeof value !== "number" || !Number.isFinite(value)) return "n/a";
+  return `${Math.round(value * 100)}%`;
+}
+
 function statusLink(label, captureResult) {
   const status = captureResult.statusCode ?? "ERR";
   if (!captureResult.url) {
@@ -49,8 +55,8 @@ export function renderHtml(summary) {
                 </label>
               </div>
               <div class="comparison-label-row" aria-hidden="true">
-                <span>Current</span>
                 <span>Reference</span>
+                <span>Current</span>
               </div>
               <div class="comparison-shell">
                 <div class="comparison-canvas" aria-busy="true">
@@ -83,7 +89,7 @@ export function renderHtml(summary) {
           <td>${escapeHtml(result.template)}</td>
           <td>${localStatus}</td>
           <td>${prodStatus}</td>
-          <td><span class="metric">${escapeHtml(result.textSimilarity ?? "n/a")}</span></td>
+          <td><span class="metric">${escapeHtml(formatSimilarity(result.textSimilarity))}</span></td>
           <td><span class="metric">${result.diff ? escapeHtml((result.diff.diffRatio * 100).toFixed(3) + "%") : "n/a"}</span></td>
           <td>${escapeHtml(result.status)}${errorDetails ? `<pre>${escapeHtml(errorDetails)}</pre>` : ""}${result.diff?.dimensionMismatch ? "<br>Dimensions changed" : ""}</td>
         </tr>

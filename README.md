@@ -11,6 +11,13 @@ production, and it answers two questions in one HTML report:
 - **Is it still as fast?** Lab Core Web Vitals (LCP, FCP, CLS, TBT, TTFB)
   measured over repeated runs, with medians, p75 and the change between them.
 
+![Visual comparison report: a before/after slider over two versions of a demo page](docs/images/compare-report.png)
+
+![Web Vitals report: current and reference medians and p75, with the change between them](docs/images/vitals-report.png)
+
+<sub>Screenshots use a fictional demo site. Regenerate them with
+`npm run docs:screenshots`.</sub>
+
 ## Why driftcheck
 
 - **No tests to write.** List your pages in a config file; driftcheck does the
@@ -343,3 +350,7 @@ driftcheck report --summary=.driftcheck/runs/<run>/summary.json --open
 Bug reports and pull requests are welcome. See
 [CONTRIBUTING.md](CONTRIBUTING.md) for setup, tests and the checks that run
 on every pull request.
+
+## License
+
+[MIT](LICENSE)

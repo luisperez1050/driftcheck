@@ -72,3 +72,6 @@ work-in-progress commit, use `git commit --no-verify` or set `HUSKY=0`.
   `fix-mask-geometry`.
 
 The README documents the CLI and config; update it when you change either.
+If you change how a report looks, regenerate the README screenshots with
+`npm run docs:screenshots`. They come from a fictional demo site built into
+the script, so they never show a real website.
