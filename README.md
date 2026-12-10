@@ -41,8 +41,9 @@ npx driftcheck compare --open
 ```
 
 `init` asks for the two base URLs and the page paths to check, then writes
-`driftcheck.config.json`. `compare` captures every page in both environments
-and opens the report. If one side is `localhost`, start your app first:
+`driftcheck.config.json` with the desktop, tablet and mobile presets selected.
+`compare` captures every page at those sizes in both environments and opens
+the report. If one side is `localhost`, start your app first:
 driftcheck never starts or changes your application.
 
 ## Installation options
@@ -98,7 +99,7 @@ Performance measurement (`vitals`) always compares two live environments.
   "name": "My website",
   "currentBase": "http://localhost:3000",
   "referenceBase": "https://example.com",
-  "viewports": ["desktop", "mobile"],
+  "viewports": ["desktop", "tablet", "mobile"],
   "pages": [
     { "id": "home", "path": "/", "group": "Marketing" },
     { "id": "pricing", "path": "/pricing", "group": "Marketing" }
