@@ -134,10 +134,10 @@ export function renderHtml(summary) {
     .cluster-card p { color: var(--muted); margin: 10px 0 0; }
     .cluster-card__header { align-items: center; display: flex; gap: 12px; justify-content: space-between; }
     .report-controls { align-items: end; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(150px, 210px)) auto 1fr; margin-bottom: 12px; padding: 14px; }
-    .report-controls label { display: grid; gap: 5px; }
+    .report-controls label { display: grid; gap: 5px; min-width: 0; }
     .report-controls label span { color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
     .report-controls select, .report-controls button { background: var(--bg); border: 1px solid var(--line); border-radius: 999px; color: var(--ink); font: inherit; min-height: 38px; padding: 8px 14px; }
-    .report-controls select { appearance: none; -webkit-appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%239aa3ae' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-position: right 16px center; background-repeat: no-repeat; background-size: 12px 8px; cursor: pointer; padding-right: 42px; }
+    .report-controls select { appearance: none; -webkit-appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%239aa3ae' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-position: right 16px center; background-repeat: no-repeat; background-size: 12px 8px; cursor: pointer; min-width: 0; padding-right: 42px; width: 100%; }
     .report-controls select:focus-visible { outline: 2px solid var(--current); outline-offset: 2px; }
     .report-controls button { color: var(--pink); cursor: pointer; font-weight: 700; }
     .review-counts { align-items: center; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
