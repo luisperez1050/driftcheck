@@ -156,6 +156,43 @@ test(
       await slider.focus();
       await slider.press("ArrowRight");
       assert.equal(await slider.getAttribute("aria-valuenow"), "52");
+      const mobile = page.locator('.compare-row[data-viewport="mobile"]');
+      const mobileCanvas = mobile.locator(".comparison-canvas");
+      const inline = await mobileCanvas.boundingBox();
+      const naturalWidth = await mobile
+        .locator(".comparison-image")
+        .first()
+        .evaluate((image) => image.naturalWidth);
+      assert.ok(inline.width <= naturalWidth);
+      assert.ok(inline.height < page.viewportSize().height);
+
+      const expand = mobile.getByRole("button", { name: "Expand comparison" });
+      await expand.click();
+      const dialog = page.getByRole("dialog", { name: "home · mobile" });
+      const expanded = await dialog.locator(".comparison-canvas").boundingBox();
+      assert.ok(expanded.width > inline.width);
+      const modalSlider = dialog.getByRole("slider", {
+        name: /Drag to compare/,
+      });
+      await modalSlider.press("Home");
+      await page.keyboard.press("Escape");
+      await mobileCanvas.waitFor();
+      assert.equal(
+        await expand.evaluate((button) => document.activeElement === button),
+        true,
+      );
+      assert.equal(
+        await mobile
+          .locator(".comparison-divider")
+          .getAttribute("aria-valuenow"),
+        "0",
+      );
+      assert.deepEqual(
+        await mobileCanvas
+          .boundingBox()
+          .then(({ width, height }) => [width, height]),
+        [inline.width, inline.height],
+      );
       await page
         .getByRole("button", { name: "Accept", exact: true })
         .first()
