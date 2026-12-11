@@ -164,9 +164,9 @@ export function renderHtml(summary) {
     .comparison-toolbar label { display: grid; gap: 5px; }
     .comparison-toolbar span { color: var(--muted); font-size: 12px; font-weight: 800; text-transform: uppercase; }
     .comparison-opacity { accent-color: var(--pink); width: 100%; }
-    .comparison-label-row { color: var(--muted); display: flex; font-size: 12px; font-weight: 800; justify-content: space-between; letter-spacing: .04em; margin-bottom: 6px; text-transform: uppercase; }
+    .comparison-label-row { color: var(--muted); display: flex; font-size: 12px; font-weight: 800; gap: 12px; justify-content: space-between; letter-spacing: .04em; margin-bottom: 6px; text-transform: uppercase; }
     .comparison-frame { margin-inline: auto; max-width: 100%; }
-    .compare-row:is([data-viewport="mobile"], [data-viewport="tablet"]) .comparison-frame { width: min(var(--capture-width, 100%), calc(68dvh * var(--capture-ratio, 1))); }
+    .compare-row:is([data-viewport="mobile"], [data-viewport="tablet"]) .comparison-frame { width: var(--capture-width, 100%); }
     .comparison-shell { background: var(--bg); border-radius: 6px; max-height: 780px; overflow: auto; }
     .comparison-canvas { --position: 50%; cursor: ew-resize; display: grid; grid-template-columns: minmax(0, 1fr); line-height: 0; min-height: 320px; position: relative; touch-action: pan-y; user-select: none; }
     .comparison-canvas > .comparison-image, .comparison-overlay { grid-area: 1 / 1; }
@@ -186,7 +186,7 @@ export function renderHtml(summary) {
     .comparison-dialog h2 { margin: 0; }
     .comparison-dialog .comparison-frame { width: calc(var(--capture-width, 100%) * 1.5); }
     .comparison-dialog .comparison-shell { max-height: calc(96dvh - 150px); }
-    .compare-row:is([data-viewport="mobile"], [data-viewport="tablet"]) .comparison-shell { max-height: none; }
+    .compare-row:is([data-viewport="mobile"], [data-viewport="tablet"]) .comparison-shell { max-height: min(780px, 80dvh); }
     body:has(.comparison-dialog[open]) { overflow: hidden; }
     .notes { margin: 14px 0 0; }
     @media (max-width: 900px) { .report-controls, .comparison-toolbar { grid-template-columns: 1fr; } .review-counts { justify-content: flex-start; } .comparison-header { align-items: flex-start; flex-direction: column; } }
@@ -406,7 +406,6 @@ export function renderHtml(summary) {
         const height = Math.max(baseImage.naturalHeight, overlayImage.naturalHeight);
         if (!width || !height) return;
         viewer.style.setProperty("--capture-width", width + "px");
-        viewer.style.setProperty("--capture-ratio", String(width / height));
         for (const image of [baseImage, overlayImage]) {
           if (image.naturalWidth) image.style.width = (100 * image.naturalWidth / width) + "%";
         }
