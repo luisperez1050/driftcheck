@@ -155,6 +155,10 @@ Each run writes its own folder under `.driftcheck/runs/`, next to the config:
 the HTML report, a `summary.json`, screenshots, captured page text and pixel
 diff images. Open the printed `index.html` directly in a browser.
 
+Mobile and tablet previews show captures at their actual width and scroll
+within the comparison. Select **Expand comparison** for a larger view. Close
+it or press Escape to return to the same comparison.
+
 In the report you can drag the before/after slider, change overlay opacity,
 filter by viewport and group, and mark each page Accept or Reject. Review marks
 are notes saved in your browser; they never change a result or a baseline.
