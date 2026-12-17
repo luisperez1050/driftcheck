@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { normalizeConfig, pageUrl } from "../src/config.mjs";
-import { pagesFromLines } from "../src/init.mjs";
+import { init, pagesFromLines } from "../src/init.mjs";
 
 const raw = {
   name: "Test",
@@ -99,4 +102,16 @@ test("URL list initialization supports path pairs and explicit URLs", () => {
   assert.equal(pages.length, 3);
   assert.equal(pages[1].referencePath, "/old");
   assert.equal(pages[2].currentUrl, "https://example.com/a");
+});
+
+test("init writes desktop, tablet and mobile into a new config", async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "driftcheck-init-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  await fs.writeFile(path.join(dir, "pages.txt"), "/\n");
+  const filename = await init(
+    { "urls-file": "pages.txt", "current-base": "https://example.com" },
+    dir,
+  );
+  const config = JSON.parse(await fs.readFile(filename, "utf8"));
+  assert.deepEqual(config.viewports, ["desktop", "tablet", "mobile"]);
 });

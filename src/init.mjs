@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import readline from "node:readline/promises";
-import { httpUrl, normalizeConfig } from "./config.mjs";
+import { httpUrl, normalizeConfig, viewportPresets } from "./config.mjs";
 
 export function pagesFromLines(text) {
   return text
@@ -66,7 +66,7 @@ export async function init(values, cwd = process.cwd()) {
     name: values.name ?? "My project",
     currentBase: currentBase ? httpUrl(currentBase) : undefined,
     referenceBase: referenceBase ? httpUrl(referenceBase) : undefined,
-    viewports: ["desktop"],
+    viewports: Object.keys(viewportPresets),
     maxDiffRatio: 0,
     pixelThreshold: 0.1,
     pages,

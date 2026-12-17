@@ -26,7 +26,7 @@ test(
         "Content-Type": "text/html",
       });
       res.end(
-        `<!doctype html><html lang="en"><head><title>QA fixture</title><style>body{margin:0;font:16px Arial}main{padding:24px}.card{background:${reference ? "#2244aa" : color};width:300px;height:${reference ? 220 : height}px;color:white}.volatile{background:red;width:100px;height:50px;overflow:hidden}</style></head><body><main><h1>Fixture</h1><div class="card">Visual card</div><div class="volatile">${Date.now()}</div></main></body></html>`,
+        `<!doctype html><html lang="en"><head><title>QA fixture</title><style>body{margin:0;font:16px Arial}main{padding:24px}.card{background:${reference ? "#2244aa" : color};width:300px;height:${reference ? 220 : height}px;color:white}.volatile{background:red;width:100px;height:50px;overflow:hidden}.tall{height:3000px}</style></head><body><main><h1>Fixture</h1><div class="card">Visual card</div><div class="volatile">${Date.now()}</div><div class="tall"></div></main></body></html>`,
       );
     });
     server.listen(0, "127.0.0.1");
@@ -156,6 +156,49 @@ test(
       await slider.focus();
       await slider.press("ArrowRight");
       assert.equal(await slider.getAttribute("aria-valuenow"), "52");
+      const mobile = page.locator('.compare-row[data-viewport="mobile"]');
+      const mobileCanvas = mobile.locator(".comparison-canvas");
+      const inline = await mobileCanvas.boundingBox();
+      const naturalWidth = await mobile
+        .locator(".comparison-image")
+        .first()
+        .evaluate((image) => image.naturalWidth);
+      // A tall full-page capture shows at its own width, not squeezed to fit the window height.
+      assert.ok(
+        Math.abs(inline.width - naturalWidth) <= 1,
+        `${inline.width} vs ${naturalWidth}`,
+      );
+      const shell = await mobile.locator(".comparison-shell").boundingBox();
+      assert.ok(inline.height > shell.height);
+      assert.ok(shell.height < page.viewportSize().height);
+
+      const expand = mobile.getByRole("button", { name: "Expand comparison" });
+      await expand.click();
+      const dialog = page.getByRole("dialog", { name: "home · mobile" });
+      const expanded = await dialog.locator(".comparison-canvas").boundingBox();
+      assert.ok(expanded.width > inline.width);
+      const modalSlider = dialog.getByRole("slider", {
+        name: /Drag to compare/,
+      });
+      await modalSlider.press("Home");
+      await page.keyboard.press("Escape");
+      await mobileCanvas.waitFor();
+      assert.equal(
+        await expand.evaluate((button) => document.activeElement === button),
+        true,
+      );
+      assert.equal(
+        await mobile
+          .locator(".comparison-divider")
+          .getAttribute("aria-valuenow"),
+        "0",
+      );
+      assert.deepEqual(
+        await mobileCanvas
+          .boundingBox()
+          .then(({ width, height }) => [width, height]),
+        [inline.width, inline.height],
+      );
       await page
         .getByRole("button", { name: "Accept", exact: true })
         .first()
