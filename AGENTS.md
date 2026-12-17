@@ -1,5 +1,7 @@
 # driftcheck
 
+Before editing, read `~/code/luis-memories/driftcheck/MEMORY.md` (cross-session notes for this project).
+
 Standalone Node.js CLI for local visual QA and regression testing. Use Node 24+ and npm.
 
 - Keep project-specific URLs, cookies, selectors, and tracking hosts in config files. The engine must stay site-agnostic: no defaults, examples, or tests tied to a real company, product, or internal host.
