@@ -45,9 +45,13 @@ Options:
   --summary=FILE        Summary JSON for report
   --help, -h            Show this help
 
-Exit codes: 0 passed; 1 visual differences or missing/incompatible baselines;
-2 invalid configuration, HTTP/capture failure, or baseline save failure.
+Exit codes: 0 passed, or vitals inconclusive (loopback compared with a public host);
+1 visual differences, missing or incompatible baselines, or a lab vitals
+regression in LCP, CLS, or total blocking time; 2 invalid configuration,
+HTTP/capture failure, or baseline save failure.
 Browser Accept/Reject marks are review notes; use baseline --update to save changes.
+Vitals is a lab comparison. Compare a preview deploy with production, and pass
+--throttle=mobile when an agent should decide. Field INP is not measured.
 `;
 
 async function openReport(filename) {

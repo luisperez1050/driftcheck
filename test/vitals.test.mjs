@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { aggregate, percentile, summarize } from "../src/vitals.mjs";
+import {
+  aggregate,
+  judgePage,
+  judgeRun,
+  percentile,
+  summarize,
+} from "../src/vitals.mjs";
 import {
   describeDelta,
   formatValue,
@@ -157,6 +163,111 @@ test("deltas inside the noise band read as no real change", () => {
     word: "slower",
   });
   assert.deepEqual(describeDelta(null, 100), { tone: "", word: "" });
+});
+
+function labPage(metric, currentP75, referenceP75, urls) {
+  const stats = (p75) => ({ [metric]: { p75, median: p75, n: 3 } });
+  return {
+    id: "pricing",
+    viewport: "mobile",
+    current: {
+      url: urls?.current ?? "https://preview.test/pricing",
+      stats: stats(currentP75),
+      lcpElements: [{ label: "IMG#hero", count: 2 }],
+    },
+    reference: {
+      url: urls?.reference ?? "https://reference.test/pricing",
+      stats: stats(referenceP75),
+      lcpElements: [],
+    },
+    delta: {
+      [metric]: {
+        p75: Number((currentP75 - referenceP75).toFixed(4)),
+        median: currentP75 - referenceP75,
+      },
+    },
+  };
+}
+
+test("lab gate fails band crossings and ten percent moves, and ignores noise", () => {
+  assert.equal(judgePage(labPage("lcp", 2700, 2300)).status, "regression");
+  assert.equal(judgePage(labPage("lcp", 480, 400)).status, "ok");
+  assert.equal(judgePage(labPage("lcp", 3150, 3000)).status, "ok");
+  assert.equal(judgePage(labPage("lcp", 3300, 3000)).status, "regression");
+  assert.equal(judgePage(labPage("cls", 0.12, 0.05)).status, "regression");
+  assert.equal(judgePage(labPage("tbt", 70, 0)).status, "regression");
+  const crossed = judgePage(labPage("lcp", 2700, 2300));
+  assert.equal(crossed.reasons[0].metric, "lcp");
+  assert.match(crossed.reasons[0].detail, /needs improvement, was good/);
+  assert.match(crossed.reasons[0].detail, /IMG#hero/);
+  const mixed = judgePage(
+    labPage("lcp", 4000, 2000, {
+      current: "http://127.0.0.1:3000/pricing",
+      reference: "https://reference.test/pricing",
+    }),
+  );
+  assert.equal(mixed.status, "inconclusive");
+  assert.equal(mixed.reasons[0].metric, null);
+  const run = judgeRun([labPage("lcp", 480, 400), labPage("cls", 0.12, 0.05)]);
+  assert.equal(run.status, "regression");
+  assert.equal(run.reasons.length, 1);
+});
+
+test("vitals report states a regression and warns when unthrottled", () => {
+  const html = renderVitalsHtml({
+    tenantName: "Acme",
+    generatedAt: "today",
+    mode: "vitals",
+    outcome: "regression",
+    runs: 5,
+    throttle: "none",
+    localBase: "https://preview.test/",
+    prodBase: "https://reference.test/",
+    verdict: {
+      status: "regression",
+      reasons: [
+        {
+          page: "pricing",
+          viewport: "mobile",
+          metric: "lcp",
+          currentP75: 2700,
+          referenceP75: 2300,
+          delta: 400,
+          detail: "needs improvement, was good; element IMG#hero",
+        },
+      ],
+    },
+    pages: [
+      {
+        id: "pricing",
+        viewport: "mobile",
+        template: "Pages",
+        delta: { scriptBytes: { p75: 20 * 1024 } },
+        current: {
+          url: "https://preview.test/",
+          stats: {},
+          runs: [],
+          hosts: [],
+          lcpElements: [],
+          successfulRuns: 1,
+          failedRuns: 0,
+        },
+        reference: {
+          url: "https://reference.test/",
+          stats: {},
+          runs: [],
+          hosts: [],
+          lcpElements: [],
+          successfulRuns: 1,
+          failedRuns: 0,
+        },
+      },
+    ],
+  });
+  assert.match(html, /pricing · mobile LCP p75 2\.70 s vs 2\.30 s/);
+  assert.match(html, /element IMG#hero/);
+  assert.match(html, /script 20\.0 KB more/);
+  assert.match(html, /Unthrottled lab numbers are noisy/);
 });
 
 test("report title does not repeat Web Vitals and labels both environments", () => {
