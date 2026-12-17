@@ -93,7 +93,7 @@ export async function capture(
   return { url, statusCode, signature, screenshotPath, error };
 }
 
-async function warmLazyImages(page) {
+export async function warmLazyImages(page) {
   await page
     .evaluate(async () => {
       const images = Array.from(document.images).filter(

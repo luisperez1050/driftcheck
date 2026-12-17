@@ -9,6 +9,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import AxeBuilder from "@axe-core/playwright";
+import sharp from "sharp";
 
 const cli = fileURLToPath(new URL("../../bin/driftcheck.mjs", import.meta.url));
 
@@ -148,6 +149,120 @@ test(
       );
     } finally {
       await browser?.close();
+      await new Promise((resolve) => server.close(resolve));
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  "real Chromium: vitals keeps a late hero as LCP and fails a slower page",
+  { timeout: 180000 },
+  async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "qa-vitals-gate-"));
+    const png = await sharp({
+      create: {
+        width: 400,
+        height: 400,
+        channels: 3,
+        background: { r: 220, g: 30, b: 30 },
+      },
+    })
+      .png()
+      .toBuffer();
+    const server = http.createServer((req, res) => {
+      if (req.url.startsWith("/hero.png")) {
+        res.writeHead(200, { "Content-Type": "image/png" });
+        res.end(png);
+        return;
+      }
+      if (req.url.startsWith("/script.js")) {
+        res.writeHead(200, { "Content-Type": "text/javascript" });
+        res.end(
+          "const start = performance.now(); while (performance.now() - start < 120) {}",
+        );
+        return;
+      }
+      const late = req.url.startsWith("/late");
+      const busy = req.url.startsWith("/busy");
+      const fast = req.url.startsWith("/fast");
+      if (!late && !busy && !fast) {
+        res.writeHead(404, { "Content-Type": "text/html" });
+        res.end("missing");
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "text/html" });
+      if (late) {
+        res.end(
+          `<!doctype html><html lang="en"><head><title>Late</title></head><body><img id="hero" alt="" width="800" height="800"><h1>Early</h1><script>setTimeout(() => { document.getElementById("hero").src = "/hero.png"; }, 300);</script></body></html>`,
+        );
+        return;
+      }
+      res.end(
+        `<!doctype html><html lang="en"><head><title>${busy ? "Busy" : "Fast"}</title></head><body><main><h1>${busy ? "Busy" : "Fast"}</h1><p>${"text ".repeat(80)}</p>${busy ? '<script src="/script.js"></script>' : ""}</main></body></html>`,
+      );
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const invoke = async (name, pages, extras = []) => {
+      const config = path.join(dir, `${name}.json`);
+      await fs.writeFile(
+        config,
+        JSON.stringify({
+          name,
+          currentBase: base,
+          referenceBase: base,
+          viewports: ["mobile"],
+          settleMs: 0,
+          pages,
+        }),
+      );
+      const child = spawn(
+        process.execPath,
+        [cli, "vitals", `--config=${config}`, "--runs=2", ...extras],
+        { cwd: dir, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      let output = "";
+      child.stdout.on("data", (value) => {
+        output += value;
+      });
+      child.stderr.on("data", (value) => {
+        output += value;
+      });
+      const [code] = await once(child, "exit");
+      const report = output.match(/Report: (.+)/)?.[1];
+      const summary = report
+        ? JSON.parse(
+            await fs.readFile(
+              path.join(path.dirname(report), "summary.json"),
+              "utf8",
+            ),
+          )
+        : null;
+      return { code, output, summary };
+    };
+    try {
+      const late = await invoke("Late hero", [
+        { id: "home", currentPath: "/late", referencePath: "/late" },
+      ]);
+      assert.equal(late.code, 0, late.output);
+      assert.match(
+        late.summary.pages[0].current.lcpElements[0].label,
+        /hero\.png/,
+      );
+      const slower = await invoke("Slower page", [
+        { id: "home", currentPath: "/busy", referencePath: "/fast" },
+      ]);
+      assert.equal(slower.code, 1, slower.output);
+      assert.equal(slower.summary.outcome, "regression");
+      assert.ok(
+        slower.summary.verdict.reasons.some(
+          (reason) => reason.metric === "tbt",
+        ),
+        slower.output,
+      );
+    } finally {
       await new Promise((resolve) => server.close(resolve));
       await fs.rm(dir, { recursive: true, force: true });
     }

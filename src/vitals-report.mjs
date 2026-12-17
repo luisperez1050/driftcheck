@@ -117,7 +117,7 @@ function runTable(environment, label) {
     <div class="table-wrap">
       <table>
         <caption class="sr-only">Per-run metrics for ${escapeHtml(label)}</caption>
-        <thead><tr><th scope="col">Run</th><th scope="col">HTTP</th><th scope="col">TTFB</th><th scope="col">FCP</th><th scope="col">LCP</th><th scope="col">CLS</th><th scope="col">TBT</th><th scope="col">INP</th><th scope="col">Bytes</th><th scope="col">LCP element</th><th scope="col">Notes</th></tr></thead>
+        <thead><tr><th scope="col">Run</th><th scope="col">HTTP</th><th scope="col">TTFB</th><th scope="col">FCP</th><th scope="col">LCP</th><th scope="col">CLS</th><th scope="col">TBT</th><th scope="col">Interaction</th><th scope="col">Bytes</th><th scope="col">LCP element</th><th scope="col">Notes</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
     </div>
@@ -147,6 +147,26 @@ function hostTable(environment, label) {
       </table>
     </div>
   </details>`;
+}
+
+function verdictNote(summary) {
+  const verdict = summary.verdict;
+  if (!verdict || verdict.status === "ok" || verdict.status === "error")
+    return "";
+  const unit = (metric) => (metric === "cls" ? "" : "ms");
+  const lines = verdict.reasons.map((reason) => {
+    if (!reason.metric) return reason.detail;
+    const page = summary.pages.find(
+      (item) => item.id === reason.page && item.viewport === reason.viewport,
+    );
+    const script = page?.delta?.scriptBytes?.p75;
+    const growth =
+      typeof script === "number" && script >= 10 * 1024
+        ? `; script ${formatValue(script, "bytes")} more`
+        : "";
+    return `${reason.page} · ${reason.viewport} ${reason.metric.toUpperCase()} p75 ${formatValue(reason.currentP75, unit(reason.metric))} vs ${formatValue(reason.referenceP75, unit(reason.metric))} (${reason.detail})${growth}`;
+  });
+  return `<p class="notes">${escapeHtml(lines.join(". "))}.</p>`;
 }
 
 export function renderVitalsHtml(summary) {
@@ -250,7 +270,9 @@ export function renderVitalsHtml(summary) {
       </dl>
     </header>
     <h2>Lab measurements</h2>
-    <p class="notes">Median is the typical run; p75 is what field tools score. Each run uses a fresh browser context (cold cache). "Change at p75" is current minus reference: negative means current is faster. Changes under ${NOISE_RATIO * 100}% of the reference are treated as noise.</p>
+    <p class="notes">Median is the typical run; p75 is what field tools score. Each run uses a fresh browser context (cold cache). "Change at p75" is current minus reference: negative means current is faster. Changes under ${NOISE_RATIO * 100}% of the reference are treated as noise. The run fails when LCP, CLS, or total blocking time clears its floor and crosses a worse band or moves by 10% or more.</p>
+    ${verdictNote(summary)}
+    ${summary.throttle === "none" ? `<p class="notes">Unthrottled lab numbers are noisy. Rerun with <code>--throttle=mobile</code> when an agent should decide.</p>` : ""}
     <ul class="rating-legend" aria-label="Rating colours (Google Core Web Vitals thresholds)">
       <li><span class="metric metric--good">good</span></li>
       <li><span class="metric metric--needs-improvement">needs improvement</span></li>

@@ -209,11 +209,33 @@ turns run by run, so network changes affect both sides equally. The report
 shows the median and p75 for each side, and the p75 change marked faster,
 slower, or within noise.
 
-Measured per run: TTFB, FCP, LCP (and the LCP element or image), CLS, Total
-Blocking Time, navigation timings, and requests and bytes by type, first- vs
-third-party, and host. INP needs an interaction: set `"interaction"` to a
-selector to click after load, at the config root or per page, or INP shows
-`n/a`.
+Measured per run: TTFB, FCP, LCP (and the LCP element or image), CLS, total
+blocking time, navigation timings, and requests and bytes by type, first- vs
+third-party, and host. LCP is frozen after the page is ready, including lazy
+images, and before any scripted click. Set `"interaction"` to a selector to
+click after that, at the config root or per page. The click is reported as
+**Scripted interaction**. It is not field INP. Total blocking time is the lab
+stand-in for interactivity.
+
+`vitals` exits `1` when LCP, CLS, or total blocking time at p75 is worse than
+the reference by at least a floor (100ms, 0.05, or 50ms) and it also crosses
+into a worse band or moves by 10% or more. A smaller move is noise. Exit `0`
+means measured and within noise. Exit `2` means a side produced no successful
+run.
+
+Compare a preview deploy with production. If one side is localhost and the
+other is a public host, the run is **inconclusive** and exits `0`: timing
+between those origins does not say whether the branch got slower. Use
+`compare` or `test` for a visual check on localhost. Pass `--throttle=mobile`
+when an agent should decide. Unthrottled numbers stay available, and the
+report says they are noisy.
+
+```bash
+npx driftcheck vitals --throttle=mobile --runs=5 \
+  --current-base=https://preview.example.com \
+  --reference-base=https://example.com \
+  --pages=pricing
+```
 
 | Option                             | Config field | Default | Meaning                                                                                     |
 | ---------------------------------- | ------------ | ------- | ------------------------------------------------------------------------------------------- |
@@ -318,15 +340,14 @@ and selectors only come from your config.
 
 Every command exits with a code your pipeline can act on:
 
-| Exit code | Meaning                                                                       |
-| --------- | ----------------------------------------------------------------------------- |
-| `0`       | No visual changes beyond tolerance, or baselines saved.                       |
-| `1`       | Visual changes, a page size change, or a missing or incompatible baseline.    |
-| `2`       | Invalid config or input, an HTTP or capture error, or a failed baseline save. |
+| Exit code | Meaning                                                                                                                                          |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `0`       | No visual changes beyond tolerance, baselines saved, or vitals within noise. Inconclusive vitals (loopback against a public host) also exit `0`. |
+| `1`       | Visual changes, a page size change, a missing or incompatible baseline, or a lab vitals regression in LCP, CLS, or total blocking time.          |
+| `2`       | Invalid config or input, an HTTP or capture error, or a failed baseline save.                                                                    |
 
-`vitals` has no pass/fail thresholds; it exits `2` only if an environment had
-no successful runs. Reports are still written when individual pages fail, so
-upload the `.driftcheck/runs/` folder as a build artifact to review failures.
+Reports are still written when individual pages fail, so upload the
+`.driftcheck/runs/` folder as a build artifact to review failures.
 
 Example: test a pull request preview against saved baselines in GitHub Actions.
 

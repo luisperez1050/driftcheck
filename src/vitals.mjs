@@ -3,6 +3,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { chromium } from "playwright";
 import { pageUrl } from "./config.mjs";
+import { warmLazyImages } from "./capture.mjs";
 import { artifactName, atomicJson, portable } from "./paths.mjs";
 import { renderVitalsHtml } from "./vitals-report.mjs";
 import { writeHistory } from "./history.mjs";
@@ -40,7 +41,7 @@ export const metricDefinitions = [
   { key: "lcp", label: "LCP", unit: "ms" },
   { key: "cls", label: "CLS", unit: "" },
   { key: "tbt", label: "Total blocking time", unit: "ms" },
-  { key: "inp", label: "INP", unit: "ms" },
+  { key: "inp", label: "Scripted interaction", unit: "ms" },
   { key: "domInteractive", label: "DOM interactive", unit: "ms" },
   { key: "domContentLoaded", label: "DOM content loaded", unit: "ms" },
   { key: "load", label: "Load event", unit: "ms" },
@@ -57,9 +58,13 @@ export const metricDefinitions = [
 
 // Registered before any page script runs so buffered entries are not missed.
 const observerScript = `(() => {
-  const vitals = { lcp: null, lcpElement: null, lcpUrl: null, fcp: null,
-    clsWindows: [], longTasks: [], inp: null };
+  const vitals = { lcp: null, lcpElement: null, lcpUrl: null, lcpFrozen: false,
+    fcp: null, clsWindows: [], longTasks: [], inp: null };
   window.__qaVitals = vitals;
+  window.__qaFreezeLcp = () => { vitals.lcpFrozen = true; };
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") vitals.lcpFrozen = true;
+  });
   const observe = (type, handler, extra = {}) => {
     try {
       new PerformanceObserver((list) => list.getEntries().forEach(handler))
@@ -67,6 +72,7 @@ const observerScript = `(() => {
     } catch (_error) { /* unsupported entry type */ }
   };
   observe("largest-contentful-paint", (entry) => {
+    if (vitals.lcpFrozen) return;
     vitals.lcp = entry.startTime;
     const element = entry.element;
     vitals.lcpElement = element
@@ -230,6 +236,8 @@ export async function measure(
       isMobile: Boolean(viewport.isMobile),
       hasTouch: Boolean(viewport.hasTouch),
       deviceScaleFactor: 1,
+      reducedMotion: "reduce",
+      colorScheme: "light",
       locale: settings.locale,
       timezoneId: settings.timezoneId,
       ignoreHTTPSErrors: settings.ignoreHTTPSErrors,
@@ -273,7 +281,31 @@ export async function measure(
       timeout: settings.timeout,
     });
     result.statusCode = response?.status() ?? null;
+    const readySelector = pageDef.readySelector ?? settings.readySelector;
+    if (readySelector)
+      await page.locator(readySelector).waitFor({ state: "visible" });
+    const hideSelectors = [
+      ...(settings.hideSelectors ?? []),
+      ...(pageDef.hideSelectors ?? []),
+    ];
+    if (hideSelectors.length)
+      await page.addStyleTag({
+        content: `${hideSelectors.join(",")} { visibility: hidden !important; }`,
+      });
+    await warmLazyImages(page);
+    await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(settings.settleMs);
+    // The largest-contentful-paint entry arrives on the frame after the
+    // pixels are painted. Wait for that frame before freezing the value.
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+        }),
+    );
+    // Freeze LCP before any scripted click. A click is an input, and input
+    // ends the LCP window, so the click must not cut off a late hero image.
+    await page.evaluate(() => window.__qaFreezeLcp?.());
     const interaction = pageDef.interaction ?? settings.interaction;
     if (interaction) {
       await page.locator(interaction).first().click();
@@ -369,6 +401,98 @@ export function aggregate(runs) {
   };
 }
 
+// Lab gate. Field INP is not one of these; total blocking time stands in for it.
+const gateMetrics = ["lcp", "cls", "tbt"];
+const gateFloors = { lcp: 100, cls: 0.05, tbt: 50 };
+
+function bandRank(key, value) {
+  const bounds = thresholds[key];
+  if (!bounds || value === null || value === undefined) return 0;
+  if (value <= bounds[0]) return 1;
+  if (value <= bounds[1]) return 2;
+  return 3;
+}
+
+const bandNames = ["", "good", "needs improvement", "poor"];
+
+export function isLoopback(url) {
+  try {
+    const host = new URL(url).hostname.replace(/^\[|\]$/g, "");
+    return host === "localhost" || host === "127.0.0.1" || host === "::1";
+  } catch {
+    return false;
+  }
+}
+
+export function judgePage(page) {
+  const currentUrl = page.current?.url;
+  const referenceUrl = page.reference?.url;
+  if (
+    currentUrl &&
+    referenceUrl &&
+    isLoopback(currentUrl) !== isLoopback(referenceUrl)
+  ) {
+    return {
+      status: "inconclusive",
+      reasons: [
+        {
+          page: page.id,
+          viewport: page.viewport,
+          metric: null,
+          currentP75: null,
+          referenceP75: null,
+          delta: null,
+          detail:
+            "One side is loopback and the other is not. Compare a preview deploy with production.",
+        },
+      ],
+    };
+  }
+  const reasons = [];
+  for (const metric of gateMetrics) {
+    const current = page.current?.stats?.[metric];
+    const reference = page.reference?.stats?.[metric];
+    const delta = page.delta?.[metric]?.p75;
+    if (!current || !reference || typeof delta !== "number") continue;
+    if (delta < gateFloors[metric]) continue;
+    const currentRank = bandRank(metric, current.p75);
+    const referenceRank = bandRank(metric, reference.p75);
+    const relative = reference.p75 > 0 ? delta / reference.p75 : Infinity;
+    if (currentRank <= referenceRank && relative < 0.1) continue;
+    const element =
+      metric === "lcp" ? page.current.lcpElements?.[0]?.label : null;
+    reasons.push({
+      page: page.id,
+      viewport: page.viewport,
+      metric,
+      currentP75: current.p75,
+      referenceP75: reference.p75,
+      delta,
+      detail: element
+        ? `${bandNames[currentRank]}, was ${bandNames[referenceRank]}; element ${element}`
+        : `${bandNames[currentRank]}, was ${bandNames[referenceRank]}`,
+    });
+  }
+  return { status: reasons.length ? "regression" : "ok", reasons };
+}
+
+export function judgeRun(pages) {
+  const reasons = pages.flatMap((page) => judgePage(page).reasons);
+  const status = reasons.some((reason) => reason.metric)
+    ? "regression"
+    : reasons.length
+      ? "inconclusive"
+      : "ok";
+  return { status, reasons };
+}
+
+export function describeReason(reason) {
+  if (!reason.metric)
+    return `${reason.page} ${reason.viewport}: ${reason.detail}`;
+  const sign = reason.delta > 0 ? "+" : "";
+  return `${reason.page} ${reason.viewport} ${reason.metric} p75 ${reason.currentP75} vs ${reason.referenceP75} (${sign}${reason.delta}): ${reason.detail}`;
+}
+
 export async function runVitals(settings, { log = console.log } = {}) {
   for (const page of settings.pages) pageUrl(page, "reference", settings);
   const stamp = `${new Date().toISOString().replace(/[:.]/g, "-")}-${crypto.randomUUID().slice(0, 8)}`;
@@ -453,6 +577,9 @@ export async function runVitals(settings, { log = console.log } = {}) {
     (page) =>
       page.current.successfulRuns === 0 || page.reference.successfulRuns === 0,
   );
+  const verdict = failed ? { status: "error", reasons: [] } : judgeRun(pages);
+  for (const reason of verdict.reasons)
+    log(`${verdict.status}: ${describeReason(reason)}`);
   const summary = {
     version: 1,
     mode: "vitals",
@@ -462,7 +589,12 @@ export async function runVitals(settings, { log = console.log } = {}) {
     prodBase: settings.referenceBase ?? "Per-page URLs",
     runs: settings.runs,
     throttle: settings.throttle,
-    outcome: failed ? "error" : "measured",
+    outcome: failed
+      ? "error"
+      : verdict.status === "ok"
+        ? "measured"
+        : verdict.status,
+    verdict,
     pages,
   };
   await atomicJson(path.join(runDir, "summary.json"), summary);
@@ -470,5 +602,10 @@ export async function runVitals(settings, { log = console.log } = {}) {
   await fs.writeFile(reportPath, renderVitalsHtml(summary));
   log(`Report: ${reportPath}`);
   await writeHistory(settings, { log });
-  return { exitCode: failed ? 2 : 0, summary, reportPath, runDir };
+  return {
+    exitCode: failed ? 2 : verdict.status === "regression" ? 1 : 0,
+    summary,
+    reportPath,
+    runDir,
+  };
 }
